@@ -101,15 +101,8 @@ const CAT_COLORS = {
 };
 
 /* ── State ────────────────────────────────────────────── */
-let devices = [
-  { id: 1, name: 'Refrigerator',    watts: 150,  hours: 24, cat: 'kitchen'       },
-  { id: 2, name: 'Air conditioner', watts: 1800, hours: 8,  cat: 'cooling'       },
-  { id: 3, name: 'Washing machine', watts: 500,  hours: 1,  cat: 'laundry'       },
-  { id: 4, name: 'LED lights',      watts: 60,   hours: 6,  cat: 'lighting'      },
-  { id: 5, name: 'TV',              watts: 120,  hours: 4,  cat: 'entertainment' },
-];
-
-let tiers = TIERS_DEFAULT.map(t => ({ ...t }));
+let devices = [];
+let tiers = [];
 let nextId = 6;
 let barChartInst = null;
 let pieChartInst = null;
@@ -534,6 +527,7 @@ function updateTierPrice(tierId, value) {
   if (tier && !tier.locked) {
     tier.price = parseFloat(value) || 0;
     render();
+    saveToDB();
   }
 }
 
@@ -561,6 +555,7 @@ function addDevice() {
   document.getElementById('devWatts').value = '';
   document.getElementById('devHours').value = '';
   render();
+  saveToDB();
 }
 
 function removeDevice(id) {
@@ -572,6 +567,7 @@ function removeDevice(id) {
   }
   editingDeviceId = null;
   render();
+  saveToDB();
 }
 
 /* ── Edit device ──────────────────────────────────────── */
@@ -605,6 +601,7 @@ function saveDevice(id) {
 
   editingDeviceId = null;
   render();
+  saveToDB();
 }
 
 /* ── Pagination ───────────────────────────────────────── */
@@ -616,15 +613,122 @@ function changePage(direction) {
   render();
 }
 
+/* ── Database Persistence ─────────────────────────────── */
+async function saveToDB() {
+  const settings = {
+    sector: getSector(),
+    periodDays: getDays(),
+    flatRate: getFlatRate(),
+    nextId: nextId,
+    currentPage: currentPage,
+  };
+  await saveAppState(devices, tiers, settings);
+}
+
+async function loadFromDB() {
+  const data = await loadAppState();
+
+  if (data.devices) {
+    devices = data.devices;
+  } else {
+    const defaults = getDefaultData();
+    devices = defaults.devices;
+  }
+
+  if (data.tiers) {
+    tiers = data.tiers;
+  } else {
+    const defaults = getDefaultData();
+    tiers = defaults.tiers;
+  }
+
+  if (data.settings) {
+    document.getElementById('sectorSelect').value = data.settings.sector || 'residential_tiered';
+    document.getElementById('periodDays').value = data.settings.periodDays || 30;
+    document.getElementById('flatRateInput').value = data.settings.flatRate || 140;
+    nextId = data.settings.nextId || 6;
+    currentPage = data.settings.currentPage || 1;
+  } else {
+    const defaults = getDefaultData();
+    document.getElementById('sectorSelect').value = defaults.settings.sector;
+    document.getElementById('periodDays').value = defaults.settings.periodDays;
+    document.getElementById('flatRateInput').value = defaults.settings.flatRate;
+    nextId = defaults.settings.nextId;
+    currentPage = defaults.settings.currentPage;
+  }
+}
+
+/* ── Reset to Defaults ──────────────────────────────── */
+async function resetToDefaultsData() {
+  const confirmed = confirm('Are you sure you want to reset to defaults? This will restore sample devices and default settings. This action cannot be undone.');
+  if (!confirmed) return;
+
+  let defaults = await resetToDefaults();
+  if (!defaults) {
+    defaults = getDefaultData();
+  }
+
+  devices = defaults.devices;
+  tiers = defaults.tiers;
+  nextId = defaults.settings.nextId;
+  currentPage = defaults.settings.currentPage;
+
+  document.getElementById('sectorSelect').value = defaults.settings.sector;
+  document.getElementById('periodDays').value = defaults.settings.periodDays;
+  document.getElementById('flatRateInput').value = defaults.settings.flatRate;
+  document.getElementById('flatRateInput').dataset.userEdited = '';
+
+  editingDeviceId = null;
+  render();
+  alert('All data has been reset to defaults.');
+}
+
+/* ── Clear All Data ──────────────────────────────────── */
+async function clearAllDataLocal() {
+  const confirmed = confirm('Are you sure you want to clear all data? This will remove all devices but keep your current settings. This action cannot be undone.');
+  if (!confirmed) return;
+
+  const currentSector = getSector();
+  const currentDays = getDays();
+  const currentFlatRate = getFlatRate();
+
+  devices = [];
+  const defaults = getDefaultData();
+  tiers = defaults.tiers;
+  nextId = 1;
+  currentPage = 1;
+
+  document.getElementById('sectorSelect').value = currentSector;
+  document.getElementById('periodDays').value = currentDays;
+  document.getElementById('flatRateInput').value = currentFlatRate;
+
+  try {
+    await clearAllData();
+  } catch (e) {
+    console.log('DB clear failed, continuing with local reset');
+  }
+
+  await saveToDB();
+
+  editingDeviceId = null;
+  render();
+  alert('All devices have been cleared. Settings preserved.');
+}
+
 /* ── Event listeners ──────────────────────────────────── */
-document.getElementById('periodDays').addEventListener('input', render);
+document.getElementById('periodDays').addEventListener('input', () => {
+  render();
+  saveToDB();
+});
 document.getElementById('sectorSelect').addEventListener('change', function() {
   document.getElementById('flatRateInput').dataset.userEdited = '';
   render();
+  saveToDB();
 });
 document.getElementById('flatRateInput').addEventListener('input', function() {
   this.dataset.userEdited = '1';
   render();
+  saveToDB();
 });
 
 /* Enter key submits add form */
@@ -635,4 +739,10 @@ document.getElementById('flatRateInput').addEventListener('input', function() {
 });
 
 /* ── Init ─────────────────────────────────────────────── */
-render();
+async function init() {
+  await initDB();
+  await loadFromDB();
+  render();
+}
+
+init();
