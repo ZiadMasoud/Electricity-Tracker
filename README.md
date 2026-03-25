@@ -1,6 +1,6 @@
 # ⚡ Electricity Cost Tracker
 
-[![Live Site](https://img.shields.io/badge/🔗_Live_Site-ADD_YOUR_URL_HERE-blue?style=for-the-badge)](ADD_YOUR_URL_HERE)
+[![Live Site](https://img.shields.io/badge/🔗_Live_Site-blue?style=for-the-badge)](https://ziadmasoud.github.io/Electricity-Tracker/)
 
 > Calculate and track your electricity costs based on Egyptian electricity tariffs.
 
